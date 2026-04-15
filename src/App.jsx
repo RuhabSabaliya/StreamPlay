@@ -4,8 +4,19 @@ import { PlayerProvider } from './context/PlayerContext'
 function App() {
   return (
     <PlayerProvider>
-      <main className="mx-auto flex min-h-screen w-full max-w-6xl items-center justify-center p-4 md:p-8">
-        <VideoPlayer />
+      <main className="app-shell">
+        <div className="app-container">
+          <header className="app-header">
+            <div>
+              <p className="brand-title">
+                <span aria-hidden="true">🎬</span> StreamPlay
+              </p>
+              <p className="brand-subtitle">Your Personal Cinema</p>
+            </div>
+            <div className="brand-divider" />
+          </header>
+          <VideoPlayer />
+        </div>
       </main>
     </PlayerProvider>
   )

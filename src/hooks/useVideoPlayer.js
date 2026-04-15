@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocalStorage } from './useLocalStorage'
 import { PLAYER_STORAGE_KEY } from '../utils/constants'
 
@@ -11,7 +11,9 @@ export function useVideoPlayer({
   currentVideo,
   isPlaying,
   setIsPlaying,
+  setLocalVideo,
 }) {
+  const localObjectUrlRef = useRef(null)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [bufferedPercent, setBufferedPercent] = useState(0)
@@ -23,7 +25,74 @@ export function useVideoPlayer({
   const [isPiP, setIsPiP] = useState(false)
   const [captionsEnabled, setCaptionsEnabled] = useState(true)
   const [playlistDurations, setPlaylistDurations] = useState({})
+  const [isDragActive, setIsDragActive] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const [uploadToast, setUploadToast] = useState('')
   const { readValue, writeValue } = useLocalStorage(PLAYER_STORAGE_KEY)
+
+  const clearLocalObjectUrl = useCallback(() => {
+    if (localObjectUrlRef.current) {
+      URL.revokeObjectURL(localObjectUrlRef.current)
+      localObjectUrlRef.current = null
+    }
+  }, [])
+
+  const loadLocalVideo = useCallback(
+    async (file) => {
+      if (!file) return false
+
+      if (!file.type.startsWith('video/')) {
+        const errorMessage = 'Only video files are supported.'
+        setUploadError(errorMessage)
+        console.error(errorMessage)
+        return false
+      }
+
+      clearLocalObjectUrl()
+      const objectUrl = URL.createObjectURL(file)
+      localObjectUrlRef.current = objectUrl
+
+      setLocalVideo({
+        id: `local-${file.name}-${file.lastModified}`,
+        title: file.name,
+        src: objectUrl,
+        type: 'local',
+        durationLabel: '--:--',
+        description: 'Uploaded from device',
+        thumbnail:
+          'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=80',
+      })
+
+      setCurrentTime(0)
+      setDuration(0)
+      setBufferedPercent(0)
+      setUploadError('')
+      setUploadToast(`Loaded: ${file.name}`)
+      setIsPlaying(true)
+      return true
+    },
+    [clearLocalObjectUrl, setIsPlaying, setLocalVideo],
+  )
+
+  const handleDragOver = useCallback((event) => {
+    event.preventDefault()
+    setIsDragActive(true)
+  }, [])
+
+  const handleDragLeave = useCallback((event) => {
+    event.preventDefault()
+    setIsDragActive(false)
+  }, [])
+
+  const handleDrop = useCallback(
+    async (event) => {
+      event.preventDefault()
+      setIsDragActive(false)
+      const file = event.dataTransfer?.files?.[0]
+      await loadLocalVideo(file)
+    },
+    [loadLocalVideo],
+  )
 
   const togglePlay = useCallback(async () => {
     const video = videoRef.current
@@ -252,6 +321,12 @@ export function useVideoPlayer({
   }, [readValue, writeValue, currentVideo.id, currentTime])
 
   useEffect(() => {
+    if (!uploadToast) return undefined
+    const timer = window.setTimeout(() => setUploadToast(''), 1800)
+    return () => window.clearTimeout(timer)
+  }, [uploadToast])
+
+  useEffect(() => {
     let isMounted = true
 
     const readDuration = (videoItem) =>
@@ -293,6 +368,19 @@ export function useVideoPlayer({
     }
   }, [playlist])
 
+  useEffect(() => {
+    if (currentVideo.type !== 'local') {
+      clearLocalObjectUrl()
+    }
+  }, [currentVideo.type, clearLocalObjectUrl])
+
+  useEffect(
+    () => () => {
+      clearLocalObjectUrl()
+    },
+    [clearLocalObjectUrl],
+  )
+
   return {
     currentTime,
     duration,
@@ -305,8 +393,15 @@ export function useVideoPlayer({
     isPiP,
     captionsEnabled,
     playlistDurations,
+    isDragActive,
+    uploadError,
+    uploadToast,
     playVideo,
     pauseVideo,
+    loadLocalVideo,
+    handleDragOver,
+    handleDragLeave,
+    handleDrop,
     togglePlay,
     seekTo,
     seekBy,

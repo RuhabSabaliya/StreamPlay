@@ -1,30 +1,47 @@
-function Playlist({ playlist, currentVideoIndex, onSelect }) {
+import { CirclePlay, ListVideo } from 'lucide-react'
+import { formatTime } from '../utils/formatTime'
+
+function Playlist({ playlist, playlistDurations, currentVideoIndex, onSelect }) {
   return (
-    <aside className="w-full rounded-xl bg-slate-900/80 p-3 md:w-72">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-300">
-        Playlist
-      </h2>
-      <ul className="space-y-2">
+    <aside className="playlist-shell">
+      <div className="playlist-header">
+        <h2 className="playlist-title">
+          <ListVideo size={16} />
+          Up Next
+        </h2>
+        <span className="playlist-count">{playlist.length} videos</span>
+      </div>
+      <ul className="playlist-list">
         {playlist.map((video, index) => {
           const isActive = index === currentVideoIndex
+          const resolvedDuration = playlistDurations?.[video.id]
+          const durationDisplay = Number.isFinite(resolvedDuration)
+            ? formatTime(resolvedDuration)
+            : video.durationLabel
           return (
             <li key={video.id}>
               <button
                 type="button"
                 onClick={() => onSelect(index)}
-                className={`flex w-full items-center gap-3 rounded-lg p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                className={`playlist-item ${
                   isActive
-                    ? 'bg-violet-500/20 text-violet-200'
-                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                    ? 'playlist-item-active'
+                    : 'playlist-item-default'
                 }`}
                 aria-label={`Play ${video.title}`}
+                aria-current={isActive ? 'true' : undefined}
               >
-                <img
-                  src={video.thumbnail}
-                  alt=""
-                  className="h-14 w-20 rounded object-cover"
-                />
-                <span className="line-clamp-2 text-sm">{video.title}</span>
+                <div className="playlist-thumb-wrap">
+                  <img src={video.thumbnail} alt="" className="playlist-thumb" />
+                  <span className="duration-pill">{durationDisplay}</span>
+                  <span className="playlist-play-overlay">
+                    <CirclePlay size={18} />
+                  </span>
+                </div>
+                <span className="playlist-text-wrap">
+                  <span className="playlist-item-title">{video.title}</span>
+                  <span className="playlist-item-subtitle">{video.description}</span>
+                </span>
               </button>
             </li>
           )

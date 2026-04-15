@@ -1,24 +1,31 @@
 import { useMemo, useState } from 'react'
 import { formatTime } from '../utils/formatTime'
 
-function SeekBar({ currentTime, duration, onSeek }) {
+function SeekBar({ currentTime, duration, bufferedPercent, onSeek }) {
   const [preview, setPreview] = useState({ visible: false, x: 0, time: 0 })
   const safeDuration = duration || 0
   const progress = safeDuration > 0 ? (currentTime / safeDuration) * 100 : 0
 
   const progressStyle = useMemo(
     () => ({
-      background: `linear-gradient(to right, rgb(167 139 250) ${progress}%, rgb(71 85 105) ${progress}%)`,
+      background: `linear-gradient(to right,
+        rgba(108, 99, 255, 0.95) 0%,
+        rgba(0, 229, 255, 0.95) ${progress}%,
+        rgba(255, 255, 255, 0.1) ${progress}%,
+        rgba(255, 255, 255, 0.1) ${bufferedPercent}%,
+        rgba(255, 255, 255, 0.05) ${bufferedPercent}%,
+        rgba(255, 255, 255, 0.05) 100%)`,
     }),
-    [progress],
+    [progress, bufferedPercent],
   )
 
   const handlePreview = (event) => {
     if (!safeDuration) return
     const rect = event.currentTarget.getBoundingClientRect()
-    const ratio = (event.clientX - rect.left) / rect.width
+    const clientX = event.touches?.[0]?.clientX ?? event.clientX
+    const ratio = (clientX - rect.left) / rect.width
     const previewTime = Math.max(0, Math.min(safeDuration, ratio * safeDuration))
-    setPreview({ visible: true, x: event.clientX - rect.left, time: previewTime })
+    setPreview({ visible: true, x: clientX - rect.left, time: previewTime })
   }
 
   return (
@@ -30,19 +37,26 @@ function SeekBar({ currentTime, duration, onSeek }) {
         max={safeDuration || 0}
         step={0.1}
         value={currentTime}
-        className="range-input"
+        className="seek-range"
         aria-label="Seek through video"
+        aria-valuemin={0}
+        aria-valuemax={Math.floor(safeDuration)}
+        aria-valuenow={Math.floor(currentTime)}
+        aria-valuetext={`${formatTime(currentTime)} of ${formatTime(safeDuration)}`}
         style={progressStyle}
         onChange={(e) => onSeek(Number(e.target.value))}
         onMouseMove={handlePreview}
+        onTouchStart={handlePreview}
+        onFocus={handlePreview}
         onMouseLeave={() => setPreview((prev) => ({ ...prev, visible: false }))}
+        onBlur={() => setPreview((prev) => ({ ...prev, visible: false }))}
       />
       {preview.visible && (
         <span
-          className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded bg-slate-900 px-2 py-1 text-xs text-slate-100"
+          className="seek-tooltip"
           style={{ left: preview.x }}
         >
-          {formatTime(preview.time)}
+          {formatTime(preview.time).replace(/^0/, '')}
         </span>
       )}
     </div>

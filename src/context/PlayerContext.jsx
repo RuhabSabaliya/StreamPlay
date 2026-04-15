@@ -7,20 +7,23 @@ const PlayerContext = createContext(null)
 export function PlayerProvider({ children }) {
   const [playlist] = useState(DEFAULT_PLAYLIST)
   const [currentVideoIndex, setCurrentVideoIndex] = useState(0)
+  const [localVideo, setLocalVideo] = useState(null)
   const [isPlaying, setIsPlaying] = useState(false)
 
-  const currentVideo = playlist[currentVideoIndex]
+  const currentVideo = localVideo ?? playlist[currentVideoIndex]
 
   const value = useMemo(
     () => ({
       playlist,
       currentVideoIndex,
       setCurrentVideoIndex,
+      localVideo,
+      setLocalVideo,
       currentVideo,
       isPlaying,
       setIsPlaying,
     }),
-    [playlist, currentVideoIndex, currentVideo, isPlaying],
+    [playlist, currentVideoIndex, localVideo, currentVideo, isPlaying],
   )
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>

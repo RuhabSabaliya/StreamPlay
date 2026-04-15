@@ -1,22 +1,47 @@
+import { Gauge } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { SPEED_OPTIONS } from '../utils/constants'
 
 function PlaybackSpeed({ value, onChange }) {
+  const [toast, setToast] = useState('')
+
+  useEffect(() => {
+    if (!toast) return undefined
+    const timer = window.setTimeout(() => setToast(''), 1500)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  const handleChange = (speedValue) => {
+    onChange(speedValue)
+    setToast(`Speed: ${speedValue}x`)
+  }
+
   return (
-    <label className="flex items-center gap-2 text-xs text-slate-300 md:text-sm">
-      <span className="hidden sm:inline">Speed</span>
-      <select
-        aria-label="Playback speed"
-        className="rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+    <div className="relative">
+      <label className="speed-control">
+        <Gauge size={14} className="text-[#A0A0B0] sm:hidden" />
+        <span className="hidden sm:inline">Speed</span>
+        <select
+          aria-label="Playback speed"
+          className="speed-select"
+          value={value}
+          onChange={(e) => handleChange(Number(e.target.value))}
+        >
+          {SPEED_OPTIONS.map((speed) => (
+            <option key={speed} value={speed}>
+              {speed}x
+            </option>
+          ))}
+        </select>
+      </label>
+      <span
+        className={`speed-toast ${toast ? 'is-visible' : ''}`}
+        role="status"
+        aria-live="polite"
       >
-        {SPEED_OPTIONS.map((speed) => (
-          <option key={speed} value={speed}>
-            {speed}x
-          </option>
-        ))}
-      </select>
-    </label>
+        {toast}
+      </span>
+    </div>
   )
 }
 

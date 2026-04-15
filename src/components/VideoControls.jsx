@@ -17,9 +17,11 @@ function VideoControls({
   isPlaying,
   currentTime,
   duration,
+  bufferedPercent,
   volume,
   isMuted,
   playbackRate,
+  isPiP,
   isFullscreen,
   captionsEnabled,
   onPlayPause,
@@ -32,65 +34,82 @@ function VideoControls({
   onPiPToggle,
   onSubtitleToggle,
 }) {
-  return (
-    <div className="space-y-3 rounded-b-xl bg-slate-900/90 p-3 md:p-4">
-      <SeekBar currentTime={currentTime} duration={duration} onSeek={onSeek} />
+  const prettyCurrent = formatTime(currentTime)
+  const prettyDuration = formatTime(duration)
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 md:gap-2">
+  return (
+    <div className="controls-shell">
+      <SeekBar
+        currentTime={currentTime}
+        duration={duration}
+        bufferedPercent={bufferedPercent}
+        onSeek={onSeek}
+      />
+
+      <div className="controls-row">
+        <div className="controls-left">
           <button
             type="button"
-            className="control-btn"
-            onClick={() => onSeekBy(-5)}
-            aria-label="Seek backward 5 seconds"
+            className="icon-btn"
+            onClick={() => onSeekBy(-10)}
+            aria-label="Seek backward 10 seconds"
+            title="Back 10s"
           >
             <SkipBack size={18} />
           </button>
           <button
             type="button"
-            className="control-btn"
+            className="play-btn"
             onClick={onPlayPause}
             aria-label={isPlaying ? 'Pause video' : 'Play video'}
+            aria-pressed={isPlaying}
           >
-            {isPlaying ? <Pause size={18} /> : <Play size={18} />}
+            <span className="play-btn-icon">
+              {isPlaying ? <Pause size={20} /> : <Play size={20} />}
+            </span>
           </button>
           <button
             type="button"
-            className="control-btn"
-            onClick={() => onSeekBy(5)}
-            aria-label="Seek forward 5 seconds"
+            className="icon-btn"
+            onClick={() => onSeekBy(10)}
+            aria-label="Seek forward 10 seconds"
+            title="Forward 10s"
           >
             <SkipForward size={18} />
           </button>
-          <span className="ml-2 text-xs text-slate-300 md:text-sm">
-            {formatTime(currentTime)} / {formatTime(duration)}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1 md:gap-2">
           <VolumeControl
             volume={volume}
             isMuted={isMuted}
             onVolumeChange={onVolumeChange}
             onMuteToggle={onMuteToggle}
           />
+          <span className="time-display">
+            {prettyCurrent} <span className="time-separator">/</span> {prettyDuration}
+          </span>
+        </div>
+
+        <div className="controls-right">
           <PlaybackSpeed value={playbackRate} onChange={onSpeedChange} />
           <SubtitleToggle enabled={captionsEnabled} onToggle={onSubtitleToggle} />
           <button
             type="button"
-            className="control-btn"
+            className="icon-btn"
             onClick={onPiPToggle}
             aria-label="Toggle Picture in Picture"
+            aria-pressed={isPiP}
+            title="Picture in Picture"
           >
             <PictureInPicture2 size={18} />
           </button>
           <button
             type="button"
-            className="control-btn"
+            className="icon-btn icon-btn-large"
             onClick={onFullscreenToggle}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
           >
-            {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+            {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
           </button>
         </div>
       </div>
