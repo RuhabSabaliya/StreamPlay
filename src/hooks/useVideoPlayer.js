@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useLocalStorage } from './useLocalStorage'
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
+
+export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlaying }) {
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [volume, setVolume] = useState(1)
+  const [isMuted, setIsMuted] = useState(false)
+  const [playbackRate, setPlaybackRate] = useState(1)
+  const [isBuffering, setIsBuffering] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isPiP, setIsPiP] = useState(false)
+  const [captionsEnabled, setCaptionsEnabled] = useState(true)
+  const { readValue, writeValue } = useLocalStorage('video-player:last-position')
+
+  const togglePlay = useCallback(async () => {
+    const video = videoRef.current
+    if (!video) return
+
+    if (video.paused) {
+      await video.play()
+      setIsPlaying(true)
+      return
+    }
+
+    video.pause()
+    setIsPlaying(false)
+  }, [videoRef, setIsPlaying])
+
+  const seekTo = useCallback(
+    (time) => {
+      const video = videoRef.current
+      if (!video) return
+      video.currentTime = clamp(time, 0, duration || 0)
+    },
+    [videoRef, duration],
+  )
+
+  const seekBy = useCallback(
+    (seconds) => {
+      const video = videoRef.current
+      if (!video) return
+      seekTo(video.currentTime + seconds)
+    },
+    [videoRef, seekTo],
+  )
+
+  const setVolumeLevel = useCallback(
+    (level) => {
+      const video = videoRef.current
+      if (!video) return
+      const nextVolume = clamp(level, 0, 1)
+      video.volume = nextVolume
+      video.muted = nextVolume === 0
+      setVolume(nextVolume)
+      setIsMuted(video.muted)
+    },
+    [videoRef],
+  )
+
+  const adjustVolume = useCallback(
+    (delta) => {
+      setVolumeLevel(volume + delta)
+    },
+    [setVolumeLevel, volume],
+  )
+
+  const toggleMute = useCallback(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.muted = !video.muted
+    setIsMuted(video.muted)
+  }, [videoRef])
+
+  const setSpeed = useCallback(
+    (speed) => {
+      const video = videoRef.current
+      if (!video) return
+      video.playbackRate = speed
+      setPlaybackRate(speed)
+    },
+    [videoRef],
+  )
+
+  const toggleFullscreen = useCallback(async () => {
+    const container = containerRef.current
+    if (!container) return
+
+    if (!document.fullscreenElement) {
+      await container.requestFullscreen()
+      return
+    }
+
+    await document.exitFullscreen()
+  }, [containerRef])
+
+  const togglePiP = useCallback(async () => {
+    const video = videoRef.current
+    if (!video || !document.pictureInPictureEnabled) return
+
+    if (document.pictureInPictureElement) {
+      await document.exitPictureInPicture()
+      setIsPiP(false)
+      return
+    }
+
+    await video.requestPictureInPicture()
+    setIsPiP(true)
+  }, [videoRef])
+
+  const toggleCaptions = useCallback(() => {
+    const video = videoRef.current
+    if (!video) return
+    const track = video.textTracks?.[0]
+    if (!track) return
+    const nextMode = track.mode === 'showing' ? 'hidden' : 'showing'
+    track.mode = nextMode
+    setCaptionsEnabled(nextMode === 'showing')
+  }, [videoRef])
+
+  useEffect(() => {
+    const handleFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+    return () =>
+      document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  }, [])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    const syncDuration = () => setDuration(video.duration || 0)
+    const syncCurrentTime = () => setCurrentTime(video.currentTime || 0)
+    const syncPlaybackState = () => setIsPlaying(!video.paused)
+    const handleWaiting = () => setIsBuffering(true)
+    const handlePlaying = () => setIsBuffering(false)
+    const handlePiPLeave = () => setIsPiP(false)
+    const handlePiPEnter = () => setIsPiP(true)
+
+    const restorePosition = () => {
+      const storageMap = readValue({})
+      const savedTime = storageMap[currentVideo.id] ?? 0
+      video.currentTime = savedTime
+      setCurrentTime(savedTime)
+      const track = video.textTracks?.[0]
+      if (track) track.mode = captionsEnabled ? 'showing' : 'hidden'
+    }
+
+    video.addEventListener('loadedmetadata', syncDuration)
+    video.addEventListener('loadeddata', restorePosition)
+    video.addEventListener('timeupdate', syncCurrentTime)
+    video.addEventListener('play', syncPlaybackState)
+    video.addEventListener('pause', syncPlaybackState)
+    video.addEventListener('waiting', handleWaiting)
+    video.addEventListener('playing', handlePlaying)
+    video.addEventListener('enterpictureinpicture', handlePiPEnter)
+    video.addEventListener('leavepictureinpicture', handlePiPLeave)
+
+    syncDuration()
+    syncCurrentTime()
+
+    return () => {
+      video.removeEventListener('loadedmetadata', syncDuration)
+      video.removeEventListener('loadeddata', restorePosition)
+      video.removeEventListener('timeupdate', syncCurrentTime)
+      video.removeEventListener('play', syncPlaybackState)
+      video.removeEventListener('pause', syncPlaybackState)
+      video.removeEventListener('waiting', handleWaiting)
+      video.removeEventListener('playing', handlePlaying)
+      video.removeEventListener('enterpictureinpicture', handlePiPEnter)
+      video.removeEventListener('leavepictureinpicture', handlePiPLeave)
+    }
+  }, [videoRef, setIsPlaying, currentVideo.id, captionsEnabled, readValue])
+
+  useEffect(() => {
+    const storageMap = readValue({})
+    writeValue({
+      ...storageMap,
+      [currentVideo.id]: currentTime,
+    })
+  }, [readValue, writeValue, currentVideo.id, currentTime])
+
+  return {
+    currentTime,
+    duration,
+    volume,
+    isMuted,
+    playbackRate,
+    isBuffering,
+    isFullscreen,
+    isPiP,
+    captionsEnabled,
+    togglePlay,
+    seekTo,
+    seekBy,
+    setVolumeLevel,
+    adjustVolume,
+    toggleMute,
+    setSpeed,
+    toggleFullscreen,
+    togglePiP,
+    toggleCaptions,
+  }
+}
