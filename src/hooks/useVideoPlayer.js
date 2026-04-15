@@ -189,12 +189,29 @@ export function useVideoPlayer({
     const container = containerRef.current
     if (!container) return
 
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
+
     if (!document.fullscreenElement) {
       await container.requestFullscreen()
+      
+      if (isMobile) {
+        // Slight delay before locking orientation for a smooth transition
+        setTimeout(() => {
+          if (window.screen?.orientation?.lock) {
+            window.screen.orientation.lock('landscape').catch(() => {})
+          }
+        }, 150)
+      }
       return
     }
 
     await document.exitFullscreen()
+
+    if (isMobile) {
+      if (window.screen?.orientation?.unlock) {
+        window.screen.orientation.unlock()
+      }
+    }
   }, [containerRef])
 
   const togglePiP = useCallback(async () => {
@@ -224,7 +241,26 @@ export function useVideoPlayer({
   }, [videoRef])
 
   useEffect(() => {
-    const handleFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    const handleFullscreenChange = () => {
+      const isFull = Boolean(document.fullscreenElement)
+      setIsFullscreen(isFull)
+
+      const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
+      if (!isMobile) return
+
+      if (isFull) {
+        setTimeout(() => {
+          if (window.screen?.orientation?.lock) {
+            window.screen.orientation.lock('landscape').catch(() => {})
+          }
+        }, 150)
+      } else {
+        if (window.screen?.orientation?.unlock) {
+          window.screen.orientation.unlock()
+        }
+      }
+    }
+
     document.addEventListener('fullscreenchange', handleFullscreenChange)
     return () =>
       document.removeEventListener('fullscreenchange', handleFullscreenChange)
