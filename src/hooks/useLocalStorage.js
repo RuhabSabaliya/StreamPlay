@@ -6,7 +6,7 @@ export function useLocalStorage(key) {
       try {
         const stored = window.localStorage.getItem(key)
         return stored ? JSON.parse(stored) : fallback
-      } catch (error) {
+      } catch {
         return fallback
       }
     },
@@ -17,7 +17,7 @@ export function useLocalStorage(key) {
     (value) => {
       try {
         window.localStorage.setItem(key, JSON.stringify(value))
-      } catch (error) {
+      } catch {
         // Ignore localStorage quota/permissions errors.
       }
     },

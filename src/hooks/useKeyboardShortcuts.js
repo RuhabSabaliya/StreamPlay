@@ -11,9 +11,11 @@ export function useKeyboardShortcuts({
 }) {
   useEffect(() => {
     const handleKey = (e) => {
-      const activeTag = document.activeElement?.tagName
+      const activeElement = document.activeElement
+      const activeTag = activeElement?.tagName
       const isFormControl = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)
-      if (isFormControl) return
+      const isEditable = activeElement?.isContentEditable
+      if (isFormControl || isEditable) return
 
       switch (e.key.toLowerCase() === ' ' ? ' ' : e.key) {
         case KEYBOARD_KEY_MAP.SPACE:

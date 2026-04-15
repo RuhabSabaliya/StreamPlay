@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLocalStorage } from './useLocalStorage'
+import { PLAYER_STORAGE_KEY } from '../utils/constants'
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
 
-export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlaying }) {
+export function useVideoPlayer({
+  videoRef,
+  containerRef,
+  playlist,
+  currentVideo,
+  isPlaying,
+  setIsPlaying,
+}) {
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
+  const [bufferedPercent, setBufferedPercent] = useState(0)
   const [volume, setVolume] = useState(1)
   const [isMuted, setIsMuted] = useState(false)
   const [playbackRate, setPlaybackRate] = useState(1)
@@ -13,18 +22,41 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [isPiP, setIsPiP] = useState(false)
   const [captionsEnabled, setCaptionsEnabled] = useState(true)
-  const { readValue, writeValue } = useLocalStorage('video-player:last-position')
+  const [playlistDurations, setPlaylistDurations] = useState({})
+  const { readValue, writeValue } = useLocalStorage(PLAYER_STORAGE_KEY)
 
   const togglePlay = useCallback(async () => {
     const video = videoRef.current
     if (!video) return
 
     if (video.paused) {
-      await video.play()
-      setIsPlaying(true)
+      try {
+        await video.play()
+        setIsPlaying(true)
+      } catch {
+        setIsPlaying(false)
+      }
       return
     }
 
+    video.pause()
+    setIsPlaying(false)
+  }, [videoRef, setIsPlaying])
+
+  const playVideo = useCallback(async () => {
+    const video = videoRef.current
+    if (!video) return
+    try {
+      await video.play()
+      setIsPlaying(true)
+    } catch {
+      setIsPlaying(false)
+    }
+  }, [videoRef, setIsPlaying])
+
+  const pauseVideo = useCallback(() => {
+    const video = videoRef.current
+    if (!video) return
     video.pause()
     setIsPlaying(false)
   }, [videoRef, setIsPlaying])
@@ -62,9 +94,9 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
 
   const adjustVolume = useCallback(
     (delta) => {
-      setVolumeLevel(volume + delta)
+      setVolumeLevel((videoRef.current?.volume ?? volume) + delta)
     },
-    [setVolumeLevel, volume],
+    [setVolumeLevel, volume, videoRef],
   )
 
   const toggleMute = useCallback(() => {
@@ -116,6 +148,8 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
     const track = video.textTracks?.[0]
     if (!track) return
     const nextMode = track.mode === 'showing' ? 'hidden' : 'showing'
+    // The TextTrack API is imperative by design.
+    // eslint-disable-next-line react-hooks/immutability
     track.mode = nextMode
     setCaptionsEnabled(nextMode === 'showing')
   }, [videoRef])
@@ -131,14 +165,33 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
     const video = videoRef.current
     if (!video) return
 
+    // Keep DOM media element and React state in sync.
+    video.volume = volume
+    video.muted = isMuted
+    video.playbackRate = playbackRate
+  }, [videoRef, volume, isMuted, playbackRate])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
     const syncDuration = () => setDuration(video.duration || 0)
     const syncCurrentTime = () => setCurrentTime(video.currentTime || 0)
+    const syncBuffered = () => {
+      if (!video.duration || !video.buffered?.length) {
+        setBufferedPercent(0)
+        return
+      }
+      const bufferedEnd = video.buffered.end(video.buffered.length - 1)
+      setBufferedPercent(Math.min((bufferedEnd / video.duration) * 100, 100))
+    }
     const syncPlaybackState = () => setIsPlaying(!video.paused)
     const handleWaiting = () => setIsBuffering(true)
     const handlePlaying = () => setIsBuffering(false)
     const handlePiPLeave = () => setIsPiP(false)
     const handlePiPEnter = () => setIsPiP(true)
 
+    // Restore the last known timestamp when a source changes.
     const restorePosition = () => {
       const storageMap = readValue({})
       const savedTime = storageMap[currentVideo.id] ?? 0
@@ -151,6 +204,8 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
     video.addEventListener('loadedmetadata', syncDuration)
     video.addEventListener('loadeddata', restorePosition)
     video.addEventListener('timeupdate', syncCurrentTime)
+    video.addEventListener('timeupdate', syncBuffered)
+    video.addEventListener('progress', syncBuffered)
     video.addEventListener('play', syncPlaybackState)
     video.addEventListener('pause', syncPlaybackState)
     video.addEventListener('waiting', handleWaiting)
@@ -160,11 +215,14 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
 
     syncDuration()
     syncCurrentTime()
+    syncBuffered()
 
     return () => {
       video.removeEventListener('loadedmetadata', syncDuration)
       video.removeEventListener('loadeddata', restorePosition)
       video.removeEventListener('timeupdate', syncCurrentTime)
+      video.removeEventListener('timeupdate', syncBuffered)
+      video.removeEventListener('progress', syncBuffered)
       video.removeEventListener('play', syncPlaybackState)
       video.removeEventListener('pause', syncPlaybackState)
       video.removeEventListener('waiting', handleWaiting)
@@ -175,6 +233,17 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
   }, [videoRef, setIsPlaying, currentVideo.id, captionsEnabled, readValue])
 
   useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    if (isPlaying) {
+      void playVideo()
+    } else {
+      pauseVideo()
+    }
+  }, [isPlaying, playVideo, pauseVideo, currentVideo.id, videoRef])
+
+  useEffect(() => {
     const storageMap = readValue({})
     writeValue({
       ...storageMap,
@@ -182,9 +251,52 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
     })
   }, [readValue, writeValue, currentVideo.id, currentTime])
 
+  useEffect(() => {
+    let isMounted = true
+
+    const readDuration = (videoItem) =>
+      new Promise((resolve) => {
+        const probe = document.createElement('video')
+        probe.preload = 'metadata'
+        probe.src = videoItem.src
+
+        const cleanup = () => {
+          probe.removeEventListener('loadedmetadata', handleLoadedMetadata)
+          probe.removeEventListener('error', handleError)
+          probe.src = ''
+        }
+
+        const handleLoadedMetadata = () => {
+          const durationValue = Number.isFinite(probe.duration) ? probe.duration : null
+          cleanup()
+          resolve([videoItem.id, durationValue])
+        }
+
+        const handleError = () => {
+          cleanup()
+          resolve([videoItem.id, null])
+        }
+
+        probe.addEventListener('loadedmetadata', handleLoadedMetadata)
+        probe.addEventListener('error', handleError)
+      })
+
+    const hydratePlaylistDurations = async () => {
+      const entries = await Promise.all(playlist.map((item) => readDuration(item)))
+      if (!isMounted) return
+      setPlaylistDurations(Object.fromEntries(entries))
+    }
+
+    void hydratePlaylistDurations()
+    return () => {
+      isMounted = false
+    }
+  }, [playlist])
+
   return {
     currentTime,
     duration,
+    bufferedPercent,
     volume,
     isMuted,
     playbackRate,
@@ -192,6 +304,9 @@ export function useVideoPlayer({ videoRef, containerRef, currentVideo, setIsPlay
     isFullscreen,
     isPiP,
     captionsEnabled,
+    playlistDurations,
+    playVideo,
+    pauseVideo,
     togglePlay,
     seekTo,
     seekBy,

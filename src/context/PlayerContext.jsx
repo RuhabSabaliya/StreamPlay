@@ -1,26 +1,11 @@
+/* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useMemo, useState } from 'react'
+import { DEFAULT_PLAYLIST } from '../utils/constants'
 
 const PlayerContext = createContext(null)
 
-const defaultPlaylist = [
-  {
-    id: 'sample',
-    title: 'Ocean Motion Sample',
-    src: '/sample.mp4',
-    thumbnail:
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=400&q=60',
-  },
-  {
-    id: 'city',
-    title: 'City Timelapse',
-    src: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-    thumbnail:
-      'https://images.unsplash.com/photo-1514565131-fce0801e5785?auto=format&fit=crop&w=400&q=60',
-  },
-]
-
 export function PlayerProvider({ children }) {
-  const [playlist] = useState(defaultPlaylist)
+  const [playlist] = useState(DEFAULT_PLAYLIST)
   const [currentVideoIndex, setCurrentVideoIndex] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false)
 

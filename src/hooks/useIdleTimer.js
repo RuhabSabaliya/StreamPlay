@@ -4,16 +4,20 @@ export function useIdleTimer(timeout = 3000) {
   const [isIdle, setIsIdle] = useState(false)
   const timerRef = useRef(null)
 
-  const resetTimer = useCallback(() => {
-    setIsIdle(false)
+  const armTimer = useCallback(() => {
     window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => setIsIdle(true), timeout)
   }, [timeout])
 
+  const resetTimer = useCallback(() => {
+    setIsIdle(false)
+    armTimer()
+  }, [armTimer])
+
   useEffect(() => {
-    resetTimer()
+    armTimer()
     return () => window.clearTimeout(timerRef.current)
-  }, [resetTimer])
+  }, [armTimer])
 
   return {
     isIdle,
